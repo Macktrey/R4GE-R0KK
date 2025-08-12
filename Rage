@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fighting Game</title>
+    <!-- Tailwind CSS CDN for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom CSS for the game canvas and overall layout */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a202c; /* Dark background */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden; /* Prevent scrolling */
+        }
+        canvas {
+            background-color: #2d3748; /* Darker background for canvas */
+            display: block;
+            border-radius: 12px; /* Rounded corners for the canvas */
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.5); /* Subtle shadow */
+            max-width: 95vw; /* Ensure responsiveness */
+            max-height: 80vh;
+        }
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            background-color: #2d3748;
+            border-radius: 12px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
+            margin-bottom: 20px;
+        }
+        .health-bar-container {
+            display: flex;
+            width: 100%;
+            justify-content: space-between;
+            align-items: stretch; /* Align items to stretch vertically */
+            margin-bottom: 5px;
+            gap: 20px;
+        }
+        .player-ui-cluster {
+            width: 48%; /* Give each player's UI cluster a significant width */
+            display: flex;
+            flex-direction: column;
+        }
+        .health-bar {
+            height: 25px;
+            background-color: #4a5568;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 2px solid #a0aec0;
+            width: 100%; /* Health bar takes full width of its parent */
+            position: relative; /* Needed for fill positioning */
+        }
+        .health-fill {
+            height: 100%;
+            background-color: #48bb78; /* Green fill for both players */
+            width: 100%;
+            transition: width 0.1s ease-out;
+            border-radius: 6px;
+            position: absolute;
+            top: 0;
+        }
+        #player1Health .health-fill { left: 0; }
+        #player2Health .health-fill { right: 0; }
+
+        .power-bar {
+            height: 15px;
+            border: 1px solid #667eea;
+            margin-top: 5px;
+            flex-grow: 1;
+            background-color: #4a5568;
+            border-radius: 8px;
+            overflow: hidden;
+            position: relative;
+        }
+        .power-fill {
+            height: 100%;
+            background-color: #667eea;
+            width: 0%;
+            transition: width 0.1s ease-out;
+            border-radius: 4px;
+            position: absolute;
+            top: 0;
+        }
+        #player1Power .power-fill { left: 0; }
+        #player2Power .power-fill { right: 0; }
+
+        #gameOverScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 3rem;
+            font-weight: bold;
+            text-align: center;
+            border-radius: 12px;
+            z-index: 10;
+            display: none; /* Hidden by default */
+        }
+        #restartButton {
+            padding: 12px 25px;
+            background-color: #4299e1;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+            margin-top: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+        #restartButton:hover {
+            background-color: #3182ce;
+        }
+        .controls-info {
+            color: #e2e8f0;
+            font-size: 0.9rem;
+            margin-top: 10px;
+            text-align: center;
+            line-height: 1.5;
+        }
+        .power-ultimate-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            margin-top: 5px;
+        }
+        .power-ultimate-row.player1 {
+            justify-content: flex-start;
+        }
+        .power-ultimate-row.player2 {
+            justify-content: flex-end;
+        }
+        .ultimate-charge-display {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 2px solid #ecc94b;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 0.7rem;
+            color: #ecc94b;
+            font-weight: bold;
+            overflow: hidden;
+            position: relative;
+            flex-shrink: 0;
+            background-color: #3a3f4a;
+        }
+        .ultimate-charge-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+    </style>
+    <!-- Three.js is included here as per instructions, but for this 2D game, the 2D context of canvas is primarily used. -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div class="game-container">
+        <div class="health-bar-container">
+             <div class="player-ui-cluster">
+                <div id="player1Health" class="health-bar">
+                    <div class="health-fill"></div>
+                </div>
+                <div class="power-ultimate-row player1">
+                    <div id="player1UltimateCharge" class="ultimate-charge-display">
+                        <canvas id="player1UltimateCanvas" class="ultimate-charge-canvas" width="30" height="30"></canvas>
+                    </div>
+                    <div id="player1Power" class="power-bar">
+                        <div class="power-fill"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="player-ui-cluster">
+                <div id="player2Health" class="health-bar">
+                    <div class="health-fill"></div>
+                </div>
+                <div class="power-ultimate-row player2">
+                    <div id="player2Power" class="power-bar">
+                        <div class="power-fill"></div>
+                    </div>
+                    <div id="player2UltimateCharge" class="ultimate-charge-display">
+                        <canvas id="player2UltimateCanvas" class="ultimate-charge-canvas" width="30" height="30"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+        <div class="controls-info">
+            <p><strong>Player 1 Controls:</strong> W (Jump), A/D (Move/Dash), S (Duck), L-Shift (Block)</p>
+            <p><strong>Player 1 Attacks:</strong> T (Mid), Y (Low)</p>
+            <p><strong>Player 1 Special Moves:</strong></p>
+            <p>- Kamehameha (Cost 35-50): 9</p>
+            <p>- Fireball (Cost 20): 6</p>
+            <p>- Laser (Cost 30): 7</p>
+            <p>- Lightning (Cost 40): 8</p>
+            <p>- Ultimate (Requires 100% Charge): Space</p>
+            <p><strong>Player 2 Controls:</strong> Arrow Keys (Move/Dash), ArrowDown (Duck), R-Shift (Block)</p>
+            <p><strong>Player 2 Attacks:</strong> + (Mid), Enter (Low)</p>
+            <p><strong>Player 2 Special Moves:</strong></p>
+            <p>- Kamehameha (Cost 35-50): 4</p>
+            <p>- Fireball (Cost 20): 1</p>
+            <p>- Laser (Cost 30): 2</p>
+            <p>- Lightning (Cost 40): 3</p>
+            <p>- Ultimate (Requires 100% Charge): Numpad + and Enter</p>
+        </div>
+    </div>
+
+    <div id="gameOverScreen">
+        <span id="gameOverText"></span>
+        <button id="restartButton">Restart Game</button>
+    </div>
+
+    <script type="module">
+        // Global variables for Firebase configuration and authentication token
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // Import necessary Firebase modules
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        let userId = null; // Will store the current user's ID
+
+        // Authenticate the user and get their ID
+        async function authenticateUser() {
+            try {
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                userId = auth.currentUser?.uid || crypto.randomUUID(); // Use UID if authenticated, else a random ID
+                console.log("Firebase initialized. User ID:", userId);
+            } catch (error) {
+                console.error("Firebase authentication error:", error);
+            }
+        }
+
+        // Wait for authentication before proceeding
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                userId = user.uid;
+                console.log("Auth state changed. User ID:", userId);
+            } else {
+                console.log("No user signed in (or signed out).");
+                await authenticateUser();
+            }
+        });
+
+        // --- Game Logic ---
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const player1HealthBarFill = document.querySelector('#player1Health .health-fill');
+        const player2HealthBarFill = document.querySelector('#player2Health .health-fill');
+        const player1PowerBarFill = document.querySelector('#player1Power .power-fill');
+        const player2PowerBarFill = document.querySelector('#player2Power .power-fill');
+        const player1UltimateCanvas = document.getElementById('player1UltimateCanvas');
+        const player1UltimateCtx = player1UltimateCanvas.getContext('2d');
+        const player2UltimateCanvas = document.getElementById('player2UltimateCanvas');
+        const player2UltimateCtx = player2UltimateCanvas.getContext('2d');
+
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const gameOverText = document.getElementById('gameOverText');
+        const restartButton = document.getElementById('restartButton');
+
+        // Game Constants
+        const GRAVITY = 0.85;
+        const GROUND_LEVEL = 0;
+        const JUMP_VELOCITY = -16;
+        const MOVE_SPEED = 7;
+        const DASH_SPEED = 17.5; // NEW: Dash speed
+        const DASH_DURATION = 150; // NEW: Dash duration in ms
+        const DOUBLE_TAP_WINDOW = 300; // NEW: Time window for double tap in ms
+        const BASIC_ATTACK_DURATION = 200;
+        const BASIC_ATTACK_DAMAGE = 10;
+        const MAX_HEALTH = 150;
+        const DUCK_HEIGHT_MULTIPLIER = 0.3;
+
+        // Power Capacity Constants
+        const MAX_POWER_CAPACITY = 100;
+        const POWER_REGEN_RATE_PER_SECOND = 12 / 1.3;
+
+        // Health Regeneration Constants
+        const HEALTH_REGEN_RATE_PER_SECOND = 1.35 / 0.3;
+        const HEALTH_DEBUFF_MULTIPLIER = 0.25;
+        const HEALTH_DEBUFF_DURATION = 10 * 1000;
+
+        // Special Move Costs
+        const FIREBALL_COST = 20;
+        const LASER_COST = 30;
+        const LIGHTNING_COST = 40;
+        const KAMEHAMEHA_MIN_COST = 35;
+        const KAMEHAMEHA_MAX_COST = 50;
+
+        // Special Move Damage
+        const FIREBALL_DAMAGE = 18;
+        const LASER_DAMAGE = 23;
+        const LIGHTNING_DAMAGE = 28;
+        const KAMEHAMEHA_DMG_LVL1 = 20;
+        const KAMEHAMEHA_DMG_LVL2 = 23;
+        const KAMEHAMEHA_DMG_LVL3 = 32;
+
+        // Other Special Move Constants
+        const SELF_DAMAGE_PERCENT = 0.10;
+        const FIREBALL_SPEED = 7;
+        const LASER_SPEED_X = 15;
+        const LASER_HEIGHT = 15;
+        const LASER_SEGMENT_LENGTH = 50;
+        const LIGHTNING_WIDTH = 30;
+        const LIGHTNING_STRETCH_SPEED = 13.25;
+        const KAMEHAMEHA_STRETCH_SPEED_LVL2 = 22;
+        const KAMEHAMEHA_STRETCH_SPEED_LVL3 = 18;
+
+        // Ultimate Move Constants
+        const MAX_ULTIMATE_CHARGE = 100;
+        const ULTIMATE_CHARGE_RATE = 100 / 60000;
+        const ULTIMATE_CHARGE_PER_HIT = 1.2;
+        const ULTIMATE_EFFECT_DURATION = 500;
+        const ULTIMATE_EFFECT_OPACITY = 0.8;
+        const ULTIMATE_DAMAGE = 45;
+
+        // Arrays for game objects
+        const projectiles = [];
+        const effects = [];
+        const particles = [];
+        let activeClash = null;
+
+        class Fighter {
+            constructor({ x, y, width, height, color, controls, direction = 'right' }) {
+                this.x = x;
+                this.y = y;
+                this.originalWidth = width;
+                this.originalHeight = height;
+                this.width = width;
+                this.height = height;
+                this.color = color;
+                this.originalColor = color;
+                this.velocity = { x: 0, y: 0 };
+                this.health = MAX_HEALTH;
+                this.isAttacking = false;
+                this.attackCooldown = 0;
+                this.direction = direction;
+                this.controls = controls;
+                this.onGround = false;
+                this.isJumping = false;
+                this.isHitByBasicAttack = false;
+                this.isDucking = false;
+                this.currentAttackType = null;
+                this.powerCapacity = 0;
+                this.ultimateCharge = 0;
+                this.healingDebuffTimer = 0;
+                this.isHealingDebuffed = false;
+                this.kamehamehaChargeStartTime = 0;
+                this.isChargingKamehameha = false;
+                this.isFrozen = false;
+                this.isUsingSpecialMove = false;
+                this.isBlocking = false;
+                this.kamehamehaClashPresses = 0;
+                this.chargingBall = { active: false, size: 0, color: 'white' };
+                this.isFlashingBlack = false;
+                this.isShieldFlashing = false;
+                this.laserCooldown = 0;
+                this.lightningCooldown = 0;
+                this.blockReleaseIntent = false; // For the deadlock logic
+                this.regenDelay = 0; // Delay for regeneration after taking damage
+                this.isBeingPushed = false;
+                this.pushbackInfo = null;
+                this.isElectrified = false; 
+                this.electrifyColor = null; 
+                this.isDashing = false; // NEW: Dashing state
+                this.lastLeftPressTime = 0; // NEW: Dash timing
+                this.lastRightPressTime = 0; // NEW: Dash timing
+            }
+            
+            freeze(duration) {
+                this.isFrozen = true;
+                setTimeout(() => { this.isFrozen = false; }, duration);
+            }
+
+            flash(color) {
+                if (color === 'black') {
+                    this.isFlashingBlack = true;
+                    setTimeout(() => { this.isFlashingBlack = false; }, 150);
+                } else {
+                    this.color = color;
+                    setTimeout(() => {
+                        this.color = this.originalColor;
+                    }, 100);
+                }
+            }
+            
+            flashShield() {
+                this.isShieldFlashing = true;
+                setTimeout(() => {
+                    this.isShieldFlashing = false;
+                }, 100);
+            }
+
+            draw() {
+                // Determine fill style based on current state
+                if (this.isElectrified) {
+                    ctx.fillStyle = this.electrifyColor;
+                } else {
+                    ctx.fillStyle = this.color;
+                }
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+
+                if (this.isFlashingBlack) {
+                    ctx.fillStyle = 'rgba(0,0,0,0.9)';
+                    ctx.fillRect(this.x, this.y, this.width, this.height);
+                }
+
+                if (this.isBlocking) {
+                    const shieldWidth = 20;
+                    const shieldHeight = this.height;
+                    const shieldX = this.direction === 'right' ? this.x + this.width : this.x - shieldWidth;
+                    if (this.isShieldFlashing) {
+                        ctx.strokeStyle = 'white';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(shieldX, this.y, shieldWidth, shieldHeight);
+                    } else {
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+                        ctx.fillRect(shieldX, this.y, shieldWidth, shieldHeight);
+                    }
+                }
+
+                if (this.isAttacking && (this.currentAttackType === 'mid' || this.currentAttackType === 'low')) {
+                    ctx.save();
+                    ctx.translate(this.x, this.y);
+                    ctx.fillStyle = 'lightgray';
+                    
+                    const swordY = this.currentAttackType === 'mid' ? this.height / 2 - 5 : this.height * 0.7;
+
+                    if (this.direction === 'right') {
+                        ctx.fillRect(this.width, swordY, 20, 10); // Blade
+                        ctx.fillRect(this.width + 15, swordY - 2, 5, 14); // Hilt
+                    } else {
+                        ctx.fillRect(-20, swordY, 20, 10); // Blade
+                        ctx.fillRect(-20, swordY - 2, 5, 14); // Hilt
+                    }
+                    ctx.restore();
+                }
+
+                if (this.chargingBall.active) {
+                    const ballX = this.direction === 'right' ? this.x + this.width + this.chargingBall.size : this.x - this.chargingBall.size;
+                    const ballY = this.y + this.height / 2;
+                    ctx.fillStyle = this.chargingBall.color;
+                    ctx.beginPath();
+                    ctx.arc(ballX, ballY, this.chargingBall.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            update() {
+                this.draw();
+                if (this.isFrozen) return;
+
+                if (this.isChargingKamehameha) {
+                    const chargeDuration = Date.now() - this.kamehamehaChargeStartTime;
+                    if (chargeDuration >= 3500) {
+                        this.chargingBall.size = 20;
+                        this.chargingBall.color = this === player1 ? 'black' : 'red';
+                    } else if (chargeDuration >= 1500) {
+                        this.chargingBall.size = 15;
+                        this.chargingBall.color = this === player1 ? 'lightblue' : '#FFD700';
+                    } else {
+                        this.chargingBall.size = 10;
+                        this.chargingBall.color = this === player1 ? 'lightblue' : '#FFD700';
+                    }
+                } else {
+                    this.chargingBall.active = false;
+                }
+
+                const targetHeight = this.isDucking ? this.originalHeight * DUCK_HEIGHT_MULTIPLIER : this.originalHeight;
+                if (this.height !== targetHeight) {
+                    const heightDifference = this.height - targetHeight;
+                    this.y += heightDifference;
+                    this.height = targetHeight;
+                }
+                
+                this.velocity.y += GRAVITY;
+
+                if (this.isBeingPushed && this.pushbackInfo) {
+                    const info = this.pushbackInfo;
+                    info.elapsedTime += 16; // approx ms per frame
+                    const progress = Math.min(info.elapsedTime / info.totalDuration, 1);
+                    
+                    // Cubic ease-out for a smooth stop
+                    const easedProgress = 1 - Math.pow(1 - progress, 3);
+
+                    this.x = info.startX + info.totalDistance * easedProgress;
+
+                    if (progress >= 1) {
+                        this.isBeingPushed = false;
+                        this.pushbackInfo = null;
+                    }
+                } else {
+                    this.x += this.velocity.x;
+                }
+                
+                this.y += this.velocity.y;
+
+                if (this.y + this.height > canvas.height - GROUND_LEVEL) {
+                    this.y = canvas.height - this.height - GROUND_LEVEL;
+                    this.velocity.y = 0;
+                    this.onGround = true;
+                    this.isJumping = false;
+                } else {
+                    this.onGround = false;
+                }
+
+                if (this.x < 0) this.x = 0;
+                if (this.x + this.width > canvas.width) this.x = canvas.width - this.width;
+
+                // Refined regeneration logic
+                if (this.regenDelay > 0) {
+                    this.regenDelay -= 16;
+                }
+
+                if (this.regenDelay <= 0) {
+                    this.powerCapacity = Math.min(MAX_POWER_CAPACITY, this.powerCapacity + POWER_REGEN_RATE_PER_SECOND * (16 / 1000));
+                    
+                    let currentHealthRegenRate = HEALTH_REGEN_RATE_PER_SECOND;
+                    if (this.isHealingDebuffed) {
+                        this.healingDebuffTimer -= 16;
+                        if (this.healingDebuffTimer <= 0) this.isHealingDebuffed = false;
+                        else currentHealthRegenRate *= HEALTH_DEBUFF_MULTIPLIER;
+                    }
+                    this.health = Math.min(MAX_HEALTH, this.health + currentHealthRegenRate * (16 / 1000));
+                }
+                
+                this.ultimateCharge = Math.min(MAX_ULTIMATE_CHARGE, this.ultimateCharge + ULTIMATE_CHARGE_RATE * 16);
+
+                if (this.attackCooldown > 0) this.attackCooldown -= 16;
+                if (this.laserCooldown > 0) this.laserCooldown -= 16;
+                if (this.lightningCooldown > 0) this.lightningCooldown -= 16;
+                this.updateUI();
+            }
+
+            updateUI() {
+                const healthBarFill = this === player1 ? player1HealthBarFill : player2HealthBarFill;
+                const powerBarFill = this === player1 ? player1PowerBarFill : player2PowerBarFill;
+                healthBarFill.style.width = `${(this.health / MAX_HEALTH) * 100}%`;
+                powerBarFill.style.width = `${this.powerCapacity}%`;
+                this === player1 ? this.drawUltimateCharge(player1UltimateCtx, player1UltimateCanvas, true) : this.drawUltimateCharge(player2UltimateCtx, player2UltimateCanvas, false);
+            }
+
+            drawUltimateCharge(ctx, canvasElem, isPlayer1) {
+                const centerX = canvasElem.width / 2;
+                const centerY = canvasElem.height / 2;
+                const radius = (canvasElem.width / 2) - 2;
+                ctx.clearRect(0, 0, canvasElem.width, canvasElem.height);
+                
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, -Math.PI / 2, (2 * Math.PI * (this.ultimateCharge / MAX_ULTIMATE_CHARGE)) - Math.PI / 2);
+                ctx.closePath();
+                ctx.fillStyle = '#ecc94b';
+                ctx.fill();
+
+                ctx.fillStyle = 'black';
+                ctx.font = 'bold 10px Inter';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(`${Math.floor(this.ultimateCharge)}%`, centerX, centerY);
+            }
+
+            jump() {
+                if (this.onGround && !this.isDashing) {
+                    this.velocity.y = JUMP_VELOCITY;
+                    this.onGround = false;
+                    this.isJumping = true;
+                }
+            }
+            
+            dash(direction) {
+                if (this.isDashing || !this.onGround || this.isFrozen || this.isBlocking || this.isBeingPushed) return;
+
+                this.isDashing = true;
+                this.velocity.x = direction === 'right' ? DASH_SPEED : -DASH_SPEED;
+
+                // Create a visual effect for the dash
+                for (let i = 0; i < 5; i++) {
+                    setTimeout(() => {
+                        particles.push(new Particle({
+                            x: this.x + this.width / 2,
+                            y: this.y + this.height - 10,
+                            radius: Math.random() * 3 + 2,
+                            color: 'rgba(255, 255, 255, 0.5)',
+                            velocity: { x: (Math.random() - 0.5) * 2, y: Math.random() * -2 }
+                        }));
+                    }, i * 30);
+                }
+
+                setTimeout(() => {
+                    this.isDashing = false;
+                }, DASH_DURATION);
+            }
+
+            midAttack() {
+                if (!this.isAttacking && this.attackCooldown <= 0 && !this.isDashing) {
+                    this.isAttacking = true;
+                    this.attackCooldown = BASIC_ATTACK_DURATION + 200;
+                    this.currentAttackType = 'mid';
+                    setTimeout(() => { this.isAttacking = false; this.currentAttackType = null; }, BASIC_ATTACK_DURATION);
+                }
+            }
+
+            lowAttack() {
+                if (!this.isAttacking && this.attackCooldown <= 0 && !this.isDashing) {
+                    this.isAttacking = true;
+                    this.attackCooldown = BASIC_ATTACK_DURATION + 200;
+                    this.currentAttackType = 'low';
+                    setTimeout(() => { this.isAttacking = false; this.currentAttackType = null; }, BASIC_ATTACK_DURATION);
+                }
+            }
+            
+            startPushback(distance, duration) {
+                this.isBeingPushed = true;
+                this.pushbackInfo = {
+                    totalDistance: distance,
+                    totalDuration: duration,
+                    elapsedTime: 0,
+                    startX: this.x
+                };
+            }
+
+            fireballAttack() {
+                if (this.powerCapacity >= FIREBALL_COST && !this.isUsingSpecialMove && !this.isDashing) {
+                    this.isUsingSpecialMove = true;
+                    this.powerCapacity -= FIREBALL_COST;
+                    const fireballX = this.direction === 'right' ? this.x + this.width + 5 : this.x - 25;
+                    const fireballY = this.y + this.height / 2 - 10;
+                    const color = this === player1 ? '#000080' : 'orange';
+                    projectiles.push(new Projectile({ x: fireballX, y: fireballY, radius: 15, color: color, velocity: { x: this.direction === 'right' ? FIREBALL_SPEED : -FIREBALL_SPEED, y: 0 }, owner: this, damage: FIREBALL_DAMAGE, type: 'fireball' }));
+                    setTimeout(() => { this.isUsingSpecialMove = false; }, 500);
+                }
+            }
+
+            lightningAttack() {
+                if (this.powerCapacity >= LIGHTNING_COST && !this.isUsingSpecialMove && this.lightningCooldown <= 0 && !this.isDashing) {
+                    this.isUsingSpecialMove = true;
+                    this.lightningCooldown = 4000;
+                    this.powerCapacity -= LIGHTNING_COST;
+                    const opponent = this === player1 ? player2 : player1;
+                    const startX = opponent.x + opponent.width / 2 - (LIGHTNING_WIDTH / 2);
+                    const color = this === player1 ? 'cyan' : '#6A0DAD';
+                    projectiles.push(new Projectile({ x: startX, y: 0, width: LIGHTNING_WIDTH, height: 0, color: color, velocity: { x: 0, y: 0 }, owner: this, damage: LIGHTNING_DAMAGE, type: 'lightning', duration: 900 }));
+                    setTimeout(() => { this.isUsingSpecialMove = false; }, 700);
+                }
+            }
+
+            laserAttack() {
+                if (this.powerCapacity >= LASER_COST && !this.isUsingSpecialMove && this.laserCooldown <= 0 && !this.isDashing) {
+                    this.isUsingSpecialMove = true;
+                    this.laserCooldown = 1750;
+                    this.powerCapacity -= LASER_COST;
+                    const laserStartX = this.direction === 'right' ? this.x + this.width + 5 : this.x - LASER_SEGMENT_LENGTH - 5;
+                    const laserStartY = this.y + this.height / 3;
+                    const color = this === player1 ? '#00FF00' : '#FF0000';
+                    projectiles.push(new Projectile({ x: laserStartX, y: laserStartY, width: LASER_SEGMENT_LENGTH, height: LASER_HEIGHT, color: color, velocity: { x: this.direction === 'right' ? LASER_SPEED_X : -LASER_SPEED_X, y: 0 }, owner: this, damage: LASER_DAMAGE, type: 'laser' }));
+                    setTimeout(() => { this.isUsingSpecialMove = false; }, 500);
+                }
+            }
+
+            kamehamehaAttack() {
+                if (this.powerCapacity >= KAMEHAMEHA_MIN_COST && !this.isChargingKamehameha && !this.isUsingSpecialMove && !this.isDashing) {
+                    this.isUsingSpecialMove = true;
+                    this.isChargingKamehameha = true;
+                    this.chargingBall.active = true;
+                    this.kamehamehaChargeStartTime = Date.now();
+                }
+            }
+
+            releaseKamehameha() {
+                if (!this.isChargingKamehameha) return;
+                
+                this.isChargingKamehameha = false;
+                this.chargingBall.active = false;
+                const chargeDuration = Date.now() - this.kamehamehaChargeStartTime;
+
+                let beamLength, beamHeight, beamDamage, moveCost, color, stretchSpeed = 0;
+
+                if (chargeDuration >= 3500 && this.powerCapacity >= KAMEHAMEHA_MAX_COST) {
+                    moveCost = KAMEHAMEHA_MAX_COST;
+                    beamDamage = KAMEHAMEHA_DMG_LVL3;
+                    beamLength = canvas.width;
+                    beamHeight = 40;
+                    stretchSpeed = KAMEHAMEHA_STRETCH_SPEED_LVL3;
+                    color = this === player1 ? 'black' : 'red';
+                } else if (chargeDuration >= 1500 && this.powerCapacity >= KAMEHAMEHA_MIN_COST) {
+                    moveCost = KAMEHAMEHA_MIN_COST;
+                    beamDamage = KAMEHAMEHA_DMG_LVL2;
+                    beamLength = canvas.width * 0.65 * 0.80;
+                    beamHeight = 20;
+                    stretchSpeed = KAMEHAMEHA_STRETCH_SPEED_LVL2;
+                    color = this === player1 ? 'lightblue' : '#FFD700';
+                } else if (this.powerCapacity >= KAMEHAMEHA_MIN_COST) {
+                    moveCost = KAMEHAMEHA_MIN_COST;
+                    beamDamage = KAMEHAMEHA_DMG_LVL1;
+                    beamLength = canvas.width * 0.40 * 0.60;
+                    beamHeight = 20;
+                    color = this === player1 ? 'lightblue' : '#FFD700';
+                } else {
+                    this.isUsingSpecialMove = false;
+                    return;
+                }
+
+                this.powerCapacity -= moveCost;
+                const beamX = this.direction === 'right' ? this.x + this.width : this.x - (stretchSpeed > 0 ? 0 : beamLength);
+                const beamY = this.y + this.height / 2 - beamHeight / 2;
+
+                projectiles.push(new Projectile({ x: beamX, y: beamY, width: beamLength, height: beamHeight, color: color, velocity: { x: 0, y: 0 }, owner: this, damage: beamDamage, type: 'beam', stretchSpeed: stretchSpeed }));
+                setTimeout(() => { this.isUsingSpecialMove = false; }, 1000);
+            }
+
+            ultimateAttack() {
+                if (this.ultimateCharge >= MAX_ULTIMATE_CHARGE && !this.isUsingSpecialMove && !this.isDashing) {
+                    this.isUsingSpecialMove = true;
+                    this.ultimateCharge = 0;
+                    const opponent = this === player1 ? player2 : player1;
+                    const effectX = opponent.x < canvas.width / 2 ? 0 : canvas.width / 2;
+                    effects.push(new Effect({ x: effectX, y: 0, width: canvas.width / 2, height: canvas.height, color: `rgba(255, 255, 255, ${ULTIMATE_EFFECT_OPACITY})`, duration: ULTIMATE_EFFECT_DURATION, type: 'ultimate', owner: this, damage: ULTIMATE_DAMAGE, target: opponent }));
+                    setTimeout(() => { this.isUsingSpecialMove = false; }, ULTIMATE_EFFECT_DURATION);
+                }
+            }
+
+            takeDamage(amount, projectile = null, isUnblockable = false) {
+                this.regenDelay = 1000; // Set regen delay on taking damage
+                let damageToTake = amount;
+                if (this.isBlocking && !isUnblockable) {
+                    const isBlockable = !(projectile && projectile.type === 'beam' && projectile.damage === KAMEHAMEHA_DMG_LVL3) && !(projectile && projectile.type === 'lightning');
+                    if (isBlockable) {
+                        damageToTake *= 0.125;
+                        this.flashShield();
+                        if (projectile && projectile.type === 'beam' && projectile.damage === KAMEHAMEHA_DMG_LVL2) {
+                            const pushbackDistance = projectile.owner.direction === 'right' ? 20 : -20;
+                            this.startPushback(pushbackDistance, 250);
+                        }
+                    } else {
+                         this.flash('white');
+                    }
+                } else {
+                     this.flash('white');
+                }
+                this.health = Math.max(0, this.health - damageToTake);
+                this.updateUI();
+            }
+
+            getAttackBox() {
+                if (!this.isAttacking || !this.currentAttackType) return null;
+                const attackLength = 20;
+                const attackBoxX = this.direction === 'right' ? this.x + this.width : this.x - attackLength;
+                
+                if (this.currentAttackType === 'mid') {
+                    return { x: attackBoxX, y: this.y, width: attackLength, height: this.height * 0.6 };
+                } else if (this.currentAttackType === 'low') {
+                    return { x: attackBoxX, y: this.y + this.height * 0.6, width: attackLength, height: this.height * 0.4 };
+                }
+                return null;
+            }
+        }
+
+        class Projectile {
+            constructor({ x, y, radius = 0, color, velocity, owner, damage, type, width = 0, height = 0, duration = 0, stretchSpeed = 0 }) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.width = width;
+                this.height = height;
+                this.color = color;
+                this.velocity = velocity;
+                this.owner = owner;
+                this.damage = damage;
+                this.type = type;
+                this.duration = duration;
+                this.stretchSpeed = stretchSpeed;
+                this.active = true;
+                this.spawnTime = Date.now();
+                this.hasSelfDamaged = false;
+                this.isLifetimeSet = false;
+                this.didHit = false;
+                this.hasDealtDamage = false;
+                this.isReflected = false;
+                this.inClash = false;
+
+                if (this.type === 'beam' && this.stretchSpeed > 0) {
+                    this.targetWidth = this.width;
+                    this.width = 0;
+                }
+            }
+
+            draw() {
+                ctx.save();
+                if (this.type === 'beam' && this.owner === player1 && this.damage === KAMEHAMEHA_DMG_LVL3) {
+                    const coreHeight = this.height / 1.5;
+                    ctx.fillStyle = 'black';
+                    ctx.fillRect(this.x, this.y, this.width, this.height);
+                    ctx.fillStyle = '#3D348B';
+                    ctx.fillRect(this.x, this.y + (this.height - coreHeight) / 2, this.width, coreHeight);
+                } else {
+                    ctx.fillStyle = this.color;
+                    if (this.type === 'fireball') {
+                        ctx.beginPath();
+                        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.strokeStyle = this.owner === player1 ? 'skyblue' : 'yellow';
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                    } else {
+                        ctx.fillRect(this.x, this.y, this.width, this.height);
+                    }
+                }
+                ctx.restore();
+            }
+
+            update() {
+                if (this.inClash) {
+                    this.draw();
+                    return;
+                }
+                if (this.duration > 0 && Date.now() - this.spawnTime > this.duration) this.active = false;
+
+                if (this.type === 'lightning') {
+                    if (this.height < canvas.height) this.height += LIGHTNING_STRETCH_SPEED;
+                } else if (this.type === 'beam' && this.stretchSpeed > 0) {
+                    if (this.width < this.targetWidth) {
+                        this.width += this.stretchSpeed;
+                         if (this.owner.direction === 'left') this.x -= this.stretchSpeed;
+                    }
+                } else if (this.type !== 'beam') {
+                    this.x += this.velocity.x;
+                    this.y += this.velocity.y;
+                }
+                
+                if (this.type === 'fireball') {
+                    for (let i = 0; i < 2; i++) {
+                        particles.push(new Particle({
+                            x: this.x,
+                            y: this.y,
+                            radius: Math.random() * 2 + 1,
+                            color: this.owner === player2 ? 'red' : 'orange',
+                            velocity: {
+                                x: (Math.random() - 0.5) * 2,
+                                y: (Math.random() - 0.5) * 2
+                            }
+                        }));
+                    }
+                }
+
+                if (this.x > canvas.width + 100 || this.x < -100) this.active = false;
+                this.draw();
+            }
+
+            getBounds() {
+                return this.type === 'fireball' 
+                    ? { x: this.x - this.radius, y: this.y - this.radius, width: this.radius * 2, height: this.radius * 2 }
+                    : { x: this.x, y: this.y, width: this.width, height: this.height };
+            }
+        }
+        
+        class Particle {
+            constructor({ x, y, radius, color, velocity }) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.color = color;
+                this.velocity = velocity;
+                this.alpha = 1;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.restore();
+            }
+
+            update() {
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+                this.alpha -= 0.05;
+                if (this.radius > 0.1) this.radius -= 0.1;
+                this.draw();
+            }
+        }
+
+        class Effect {
+             constructor({ x, y, width, height, color, duration, type, owner, damage, target = null, onUpdate = null, onEnd = null }) {
+                this.x = x;
+                this.y = y;
+                this.width = width;
+                this.height = height;
+                this.color = color;
+                this.duration = duration;
+                this.type = type;
+                this.owner = owner;
+                this.damage = damage;
+                this.target = target;
+                this.onUpdate = onUpdate;
+                this.onEnd = onEnd;
+                this.active = true;
+                this.spawnTime = Date.now();
+                this.hasDealtDamage = false;
+                this.hasSelfDamaged = false;
+            }
+
+            draw() {
+                ctx.save();
+                if (this.type === 'ultimate') {
+                    ctx.fillStyle = this.color;
+                    ctx.strokeStyle = this.owner === player1 ? 'blue' : 'red';
+                    ctx.lineWidth = 4;
+                    ctx.fillRect(this.x, this.y, this.width, this.height);
+                    ctx.strokeRect(this.x, this.y, this.width, this.height);
+                } else if (this.type === 'clash-ball') {
+                    ctx.fillStyle = this.color;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.width / 2, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (this.type === 'screen-flash') {
+                    ctx.fillStyle = this.color;
+                    ctx.fillRect(this.x, this.y, this.width, this.height);
+                }
+                ctx.restore();
+            }
+
+            update() {
+                const elapsedTime = Date.now() - this.spawnTime;
+                if (elapsedTime > this.duration) {
+                    this.active = false;
+                    if (this.onEnd) this.onEnd();
+                } else {
+                    if (this.onUpdate) this.onUpdate(elapsedTime / this.duration);
+                }
+                this.draw();
+            }
+
+            getBounds() {
+                return { x: this.x, y: this.y, width: this.width, height: this.height };
+            }
+        }
+
+        let player1 = new Fighter({ x: 100, y: 0, width: 50, height: 80, color: 'blue', controls: { up: 'w', left: 'a', right: 'd', duck: 's', block: 'ShiftLeft', attackMid: 't', attackLow: 'y', kamehameha: '9', fireball: '6', lightning: '8', laser: '7', ultimate: ' ' } });
+        let player2 = new Fighter({ x: canvas.width - 150, y: 0, width: 50, height: 80, color: '#8B0000', controls: { up: 'ArrowUp', left: 'ArrowLeft', right: 'ArrowRight', duck: 'ArrowDown', block: 'ShiftRight', attackMid: 'pluskey', attackLow: 'Enter', kamehameha: '4', fireball: '1', lightning: '3', laser: '2' }, direction: 'left' });
+
+        const keys = {};
+
+        window.addEventListener('keydown', (event) => {
+            if (activeClash && activeClash.level === 3) {
+                if (event.code === 'Digit9') player1.kamehamehaClashPresses++;
+                if (event.code === 'Numpad4') player2.kamehamehaClashPresses++;
+            }
+            if ((player1.isFrozen) || (player2.isFrozen)) return;
+
+            keys[event.code] = true;
+            
+            const now = Date.now();
+            
+            // Player 1 Controls
+            if (event.code === 'KeyA') {
+                if (now - player1.lastLeftPressTime < DOUBLE_TAP_WINDOW) player1.dash('left');
+                player1.lastLeftPressTime = now;
+            }
+            if (event.code === 'KeyD') {
+                if (now - player1.lastRightPressTime < DOUBLE_TAP_WINDOW) player1.dash('right');
+                player1.lastRightPressTime = now;
+            }
+            if (keys['ShiftLeft']) {
+                player1.isBlocking = true;
+                player1.blockReleaseIntent = false; // Clear intent on a new press
+            }
+            if (keys['KeyW'] && player1.onGround && !player1.isBlocking) player1.jump();
+            if (keys['KeyS']) player1.isDucking = true;
+            if (keys['KeyT'] && !player1.isBlocking) player1.midAttack();
+            if (keys['KeyY'] && !player1.isBlocking) player1.lowAttack();
+            if (keys['Digit9'] && !player1.isBlocking) player1.kamehamehaAttack();
+            if (keys['Digit6'] && !player1.isBlocking) player1.fireballAttack();
+            if (keys['Digit8'] && !player1.isBlocking) player1.lightningAttack();
+            if (keys['Digit7'] && !player1.isBlocking) player1.laserAttack();
+            if (keys['Space'] && !player1.isBlocking) player1.ultimateAttack();
+            
+            // Player 2 Controls
+             if (event.code === 'ArrowLeft') {
+                if (now - player2.lastLeftPressTime < DOUBLE_TAP_WINDOW) player2.dash('left');
+                player2.lastLeftPressTime = now;
+            }
+            if (event.code === 'ArrowRight') {
+                if (now - player2.lastRightPressTime < DOUBLE_TAP_WINDOW) player2.dash('right');
+                player2.lastRightPressTime = now;
+            }
+            if (keys['ShiftRight']) {
+                player2.isBlocking = true;
+            }
+            if (keys['ArrowUp'] && player2.onGround && !player2.isBlocking) player2.jump();
+            if (keys['ArrowDown']) player2.isDucking = true;
+            if (keys['Numpad4'] && !player2.isBlocking) player2.kamehamehaAttack();
+            if (keys['Numpad1'] && !player2.isBlocking) player2.fireballAttack();
+            if (keys['Numpad3'] && !player2.isBlocking) player2.lightningAttack();
+            if (keys['Numpad2'] && !player2.isBlocking) player2.laserAttack();
+        });
+
+        window.addEventListener('keyup', (event) => {
+            keys[event.code] = false;
+            
+            if (event.code === 'Digit9') player1.releaseKamehameha();
+            if (event.code === 'Numpad4') player2.releaseKamehameha();
+            
+            if (event.code === 'Enter' || event.code === 'NumpadEnter') {
+                if (keys['NumpadAdd'] || keys['Equal']) player2.ultimateAttack();
+                else player2.lowAttack();
+            }
+            if (event.code === 'NumpadAdd' || (event.key === '+' && event.code === 'Equal')) {
+                if (keys['Enter'] || keys['NumpadEnter']) player2.ultimateAttack();
+                else player2.midAttack();
+            }
+
+            // Set intent to release block on keyup
+            if (event.code === 'ShiftLeft') {
+                player1.blockReleaseIntent = true;
+            }
+            if (event.code === 'ShiftRight') {
+                player2.isBlocking = false;
+            }
+            
+            if (event.code === 'KeyS') player1.isDucking = false;
+            if (event.code === 'ArrowDown') player2.isDucking = false;
+        });
+
+        function checkCollision(rect1, rect2) {
+            return rect1.x < rect2.x + rect2.width && rect1.x + rect1.width > rect2.x && rect1.y < rect2.y + rect2.height && rect1.y + rect1.height > rect2.y;
+        }
+
+        let gameOver = false;
+        let animationFrameId;
+
+        function resetGame() {
+            player1 = new Fighter({ x: 100, y: 0, width: 50, height: 80, color: 'blue', controls: { up: 'w', left: 'a', right: 'd', duck: 's', block: 'ShiftLeft', attackMid: 't', attackLow: 'y', kamehameha: '9', fireball: '6', lightning: '8', laser: '7', ultimate: ' ' } });
+            player2 = new Fighter({ x: canvas.width - 150, y: 0, width: 50, height: 80, color: '#8B0000', controls: { up: 'ArrowUp', left: 'ArrowLeft', right: 'ArrowRight', duck: 'ArrowDown', block: 'ShiftRight', attackMid: 'pluskey', attackLow: 'Enter', kamehameha: '4', fireball: '1', lightning: '3', laser: '2' }, direction: 'left' });
+            player1.health = MAX_HEALTH;
+            player2.health = MAX_HEALTH;
+            player1.updateUI();
+            player2.updateUI();
+            gameOverScreen.style.display = 'none';
+            gameOver = false;
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            projectiles.length = 0;
+            effects.length = 0;
+            particles.length = 0;
+            activeClash = null;
+            animate();
+        }
+
+        restartButton.addEventListener('click', resetGame);
+
+        function handleShieldLogic() {
+            // This function runs every frame to check if P1's shield should be lowered.
+            if (player1.blockReleaseIntent) {
+                const p2NumpadAttackKeysPressed = keys['Numpad4'] || keys['Numpad1'] || keys['Numpad3'] || keys['Numpad2'] || keys['NumpadAdd'] || keys['NumpadEnter'] || keys['Enter'] || keys['Equal'];
+
+                if (p2NumpadAttackKeysPressed) {
+                    // Phantom signal detected! A P2 attack key is down.
+                    // Do nothing. This keeps the shield up (the "deadlock").
+                } else {
+                    // Genuine release. No P2 attack keys are down.
+                    player1.isBlocking = false;
+                    player1.blockReleaseIntent = false; // Reset the intent.
+                }
+            }
+        }
+
+
+        function animate() {
+            animationFrameId = requestAnimationFrame(animate);
+            if (gameOver) {
+                cancelAnimationFrame(animationFrameId);
+                return;
+            }
+            
+            ctx.fillStyle = 'rgba(45, 55, 72, 0.3)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            handleShieldLogic();
+            
+            // Player 1 Movement
+            if (!player1.isDashing) {
+                player1.velocity.x = 0;
+                if (keys['KeyA'] && !player1.isFrozen && !(player1.isBlocking && player1.direction === 'right') && !player1.isBeingPushed) player1.velocity.x = -MOVE_SPEED;
+                else if (keys['KeyD'] && !player1.isFrozen && !player1.isBlocking && !player1.isBeingPushed) player1.velocity.x = MOVE_SPEED;
+            }
+
+            // Player 2 Movement
+            if (!player2.isDashing) {
+                player2.velocity.x = 0;
+                if (keys['ArrowLeft'] && !player2.isFrozen && !player2.isBlocking && !player2.isBeingPushed) player2.velocity.x = -MOVE_SPEED;
+                else if (keys['ArrowRight'] && !player2.isFrozen && !(player2.isBlocking && player2.direction === 'left') && !player2.isBeingPushed) player2.velocity.x = MOVE_SPEED;
+            }
+
+            player1.update();
+            player2.update();
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                if (p.alpha <= 0 || p.radius <= 0.1) {
+                    particles.splice(i, 1);
+                } else {
+                    p.update();
+                }
+            }
+            
+            handleProjectiles();
+            handleEffects();
+            handleBasicAttacks();
+
+            if ((player1.health <= 0 || player2.health <= 0) && !gameOver) {
+                gameOver = true;
+                gameOverText.textContent = player1.health <= 0 ? 'Player 2 Wins!' : 'Player 1 Wins!';
+                gameOverScreen.style.display = 'flex';
+            }
+        }
+        
+        function handleBasicAttacks() {
+            if (player1.isAttacking) {
+                const attackBox = player1.getAttackBox();
+                if (attackBox && checkCollision(attackBox, player2) && !player2.isHitByBasicAttack) {
+                    player2.takeDamage(BASIC_ATTACK_DAMAGE);
+                    player2.isHitByBasicAttack = true;
+                    player1.ultimateCharge = Math.min(MAX_ULTIMATE_CHARGE, player1.ultimateCharge + ULTIMATE_CHARGE_PER_HIT);
+                } else if (attackBox && !checkCollision(attackBox, player2)) {
+                    player2.isHitByBasicAttack = false;
+                }
+            } else {
+                player2.isHitByBasicAttack = false;
+            }
+
+            if (player2.isAttacking) {
+                const attackBox = player2.getAttackBox();
+                if (attackBox && checkCollision(attackBox, player1) && !player1.isHitByBasicAttack) {
+                    player1.takeDamage(BASIC_ATTACK_DAMAGE);
+                    player1.isHitByBasicAttack = true;
+                    player2.ultimateCharge = Math.min(MAX_ULTIMATE_CHARGE, player2.ultimateCharge + ULTIMATE_CHARGE_PER_HIT);
+                } else if (attackBox && !checkCollision(attackBox, player1)) {
+                    player1.isHitByBasicAttack = false;
+                }
+            } else {
+                player1.isHitByBasicAttack = false;
+            }
+        }
+
+        function handleProjectiles() {
+            // Step 1: Handle all projectile vs projectile collisions first
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                for (let j = i - 1; j >= 0; j--) {
+                    const p1 = projectiles[i];
+                    const p2 = projectiles[j];
+                    if (p1 && p2 && p1.active && p2.active && p1.owner !== p2.owner && checkCollision(p1.getBounds(), p2.getBounds())) {
+                        handleProjectileCollision(p1, p2);
+                    }
+                }
+            }
+
+            // Step 2: Handle projectile updates and collisions with fighters
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                if (!p.active) {
+                    projectiles.splice(i, 1);
+                    continue;
+                }
+                p.update();
+
+                const opponent = p.owner === player1 ? player2 : player1;
+
+                // Only check for fighter collision if the projectile is NOT in a clash
+                if (!p.inClash && checkCollision(p.getBounds(), opponent) && !p.hasDealtDamage) {
+                    opponent.takeDamage(p.damage, p);
+                    p.hasDealtDamage = true;
+                    
+                    // NEW: Lightning hit effect logic
+                    if (p.type === 'lightning') {
+                        const remainingDuration = p.duration - (Date.now() - p.spawnTime);
+                        if (remainingDuration > 0) {
+                            opponent.freeze(remainingDuration);
+                            opponent.isElectrified = true;
+                            opponent.electrifyColor = p.color;
+                            setTimeout(() => {
+                                opponent.isElectrified = false;
+                                opponent.electrifyColor = null;
+                            }, remainingDuration);
+                        }
+                    }
+
+                    if (p.type !== 'lightning') {
+                        p.active = false;
+                    }
+                }
+
+                // Self-damage logic
+                if (checkCollision(p.getBounds(), p.owner) && !p.hasSelfDamaged && (p.isReflected || p.type === 'lightning')) {
+                    p.owner.takeDamage(MAX_HEALTH * SELF_DAMAGE_PERCENT, p);
+                    p.owner.flash('grey');
+                    p.hasSelfDamaged = true;
+                }
+
+                // Beam lifetime logic
+                if (p.type === 'beam' && !p.isLifetimeSet) {
+                    p.isLifetimeSet = true;
+                    setTimeout(() => { if (!p.didHit) p.active = false; }, 500);
+                }
+            }
+        }
+
+        function handleProjectileCollision(p1, p2) {
+            // First, handle the specific case of two beams colliding
+            if (p1.type === 'beam' && p2.type === 'beam' && !activeClash) {
+                if (p1.damage > p2.damage) {
+                    p2.active = false; // p1 is stronger, destroys p2
+                } else if (p2.damage > p1.damage) {
+                    p1.active = false; // p2 is stronger, destroys p1
+                } else {
+                    handleKamehamehaClash(p1, p2); // Damages are equal, initiate clash
+                }
+                return; // Exit function after handling beam-on-beam
+            }
+
+            // Handle other types of collisions
+            if (p1.type === 'beam' || p2.type === 'beam') {
+                const beam = p1.type === 'beam' ? p1 : p2;
+                const other = p1.type === 'beam' ? p2 : p1;
+                if (other.type !== 'lightning') {
+                    other.active = false; // Beams destroy other projectiles (except lightning)
+                }
+                return;
+            }
+            
+            if (p1.type === 'fireball' && p2.type === 'fireball') {
+                p1.active = false;
+                p2.active = false;
+            }
+            else if (p1.type === 'laser' && p2.type === 'laser') {
+                p1.velocity.x *= -1; p1.isReflected = true;
+                p2.velocity.x *= -1; p2.isReflected = true;
+            }
+            else if ((p1.type === 'laser' && p2.type === 'fireball') || (p1.type === 'fireball' && p2.type === 'laser')) {
+                const fireball = p1.type === 'fireball' ? p1 : p2;
+                fireball.active = false;
+            }
+        }
+
+        function handleKamehamehaClash(p1, p2) {
+            const level = p1.damage === KAMEHAMEHA_DMG_LVL1 ? 1 : (p1.damage === KAMEHAMEHA_DMG_LVL2 ? 2 : 3);
+            activeClash = { level: level, p1_beam: p1, p2_beam: p2 };
+            p1.inClash = true;
+            p2.inClash = true;
+            p1.didHit = true;
+            p2.didHit = true;
+            
+            if (level === 1) {
+                player1.freeze(250);
+                player2.freeze(250);
+                setTimeout(() => {
+                    p1.active = false;
+                    p2.active = false;
+                    activeClash = null;
+                }, 250);
+            } else if (level === 2) {
+                player1.freeze(1500);
+                player2.freeze(1500);
+                const clashX = (p1.x + p1.width + p2.x) / 2;
+                const clashY = p1.y + p1.height / 2;
+                const startSize = 10;
+                const endSize = player1.originalHeight;
+                effects.push(new Effect({
+                    x: clashX, y: clashY, width: startSize, height: startSize, color: 'lime', duration: 1500, type: 'clash-ball',
+                    onUpdate: (progress) => {
+                        const currentSize = startSize + (endSize - startSize) * progress;
+                        const effect = effects[effects.length - 1];
+                        if (effect) {
+                            effect.width = currentSize;
+                            effect.height = currentSize;
+                            effect.x = clashX;
+                            effect.y = clashY;
+                        }
+                    },
+                    onEnd: () => {
+                        player1.takeDamage(MAX_HEALTH * SELF_DAMAGE_PERCENT);
+                        player2.takeDamage(MAX_HEALTH * SELF_DAMAGE_PERCENT);
+                        player1.startPushback(-40, 250); // Animated pushback
+                        player2.startPushback(40, 250);  // Animated pushback
+                        p1.active = false;
+                        p2.active = false;
+                        activeClash = null;
+                    }
+                }));
+            } else if (level === 3) {
+                player1.freeze(2500);
+                player2.freeze(2500);
+                player1.kamehamehaClashPresses = 0;
+                player2.kamehamehaClashPresses = 0;
+                const clashX = (p1.x + p1.width + p2.x) / 2;
+                const clashY = p1.y + p1.height / 2;
+                const startSize = 20;
+                const endSize = player1.originalHeight * 2;
+                 effects.push(new Effect({
+                    x: clashX, y: clashY, width: startSize, height: startSize, color: 'purple', duration: 2500, type: 'clash-ball',
+                    onUpdate: (progress) => {
+                        const currentSize = startSize + (endSize - startSize) * progress;
+                        const effect = effects[effects.length-1];
+                        if (effect) {
+                            effect.width = currentSize;
+                            effect.height = currentSize;
+                            effect.x = clashX;
+                            effect.y = clashY;
+                        }
+                    },
+                    onEnd: () => {
+                        const winner = player1.kamehamehaClashPresses > player2.kamehamehaClashPresses ? player1 : (player2.kamehamehaClashPresses > player1.kamehamehaClashPresses ? player2 : null);
+                        
+                        if(!winner) {
+                             player1.takeDamage(MAX_HEALTH * SELF_DAMAGE_PERCENT);
+                             player2.takeDamage(MAX_HEALTH * SELF_DAMAGE_PERCENT);
+                             player1.startPushback(-100, 300);
+                             player2.startPushback(100, 300);
+                        } else {
+                            const loser = winner === player1 ? player2 : player1;
+                            loser.takeDamage(KAMEHAMEHA_DMG_LVL3);
+                            const pushbackDistance = winner.direction === 'right' ? 160 : -160;
+                            loser.startPushback(pushbackDistance, 400);
+                        }
+                        
+                        p1.active = false;
+                        p2.active = false;
+                        activeClash = null;
+                    }
+                }));
+            }
+        }
+        
+        function handleEffects() {
+            for (let i = effects.length - 1; i >= 0; i--) {
+                const e = effects[i];
+                e.update();
+                if (e.type === 'ultimate' && e.active) {
+                    const opponent = e.target;
+                    const caster = e.owner;
+
+                    if (checkCollision(e.getBounds(), opponent) && !e.hasDealtDamage) {
+                        opponent.takeDamage(e.damage, null, true);
+                        opponent.flash('black');
+                        opponent.freeze(ULTIMATE_EFFECT_DURATION);
+                        e.hasDealtDamage = true;
+                    }
+
+                    if (checkCollision(e.getBounds(), caster) && !e.hasSelfDamaged) {
+                        caster.takeDamage(MAX_HEALTH * SELF_DAMAGE_PERCENT, null, true);
+                        caster.flash('grey');
+                        e.hasSelfDamaged = true;
+                    }
+
+                    for (let j = projectiles.length - 1; j >= 0; j--) {
+                        const p = projectiles[j];
+                        if (checkCollision(e.getBounds(), p.getBounds())) {
+                            p.active = false;
+                        }
+                    }
+                }
+                if (!e.active) effects.splice(i, 1);
+            }
+        }
+
+
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth * 0.9;
+            canvas.height = Math.min(window.innerHeight * 0.7, canvas.width * 0.6);
+            player1.x = 100;
+            player2.x = canvas.width - 150;
+            player1.y = canvas.height - player1.height - GROUND_LEVEL;
+            player2.y = canvas.height - player2.height - GROUND_LEVEL;
+        }
+
+        window.onload = () => {
+            resizeCanvas();
+            authenticateUser().then(resetGame);
+        };
+        window.addEventListener('resize', resizeCanvas);
+
+    </script>
+</body>
+</html>
